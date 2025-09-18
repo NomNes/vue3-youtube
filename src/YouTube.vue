@@ -60,8 +60,7 @@ const YouTube = defineComponent({
   },
   data() {
     // eslint-disable-next-line @typescript-eslint/no-empty-function
-    let resolver = () => {
-    }
+    let resolver = () => {}
     const promise = new Promise<void>((resolve) => {
       resolver = resolve
     })
@@ -88,24 +87,33 @@ const YouTube = defineComponent({
     }
     return data
   },
+
   mounted() {
-    if (!(window as Window).onYouTubeIframeAPIReadyResolvers) {
-      (window as Window).onYouTubeIframeAPIReadyResolvers = []
+    // Create a reference to window once to avoid leading semicolons
+    const win = window as Window
+
+    if (!win.onYouTubeIframeAPIReadyResolvers) {
+      win.onYouTubeIframeAPIReadyResolvers = []
     }
-    if (!(window as Window).onYouTubeIframeAPIReady) {
-      (window as Window).onYouTubeIframeAPIReady = () => {
+
+    // Add our resolver to the queue regardless of script status
+    win.onYouTubeIframeAPIReadyResolvers?.push(this.resolver)
+
+    if (!win.onYouTubeIframeAPIReady) {
+      win.onYouTubeIframeAPIReady = () => {
         // eslint-disable-next-line no-unused-expressions
-        (window as Window).onYouTubeIframeAPIReadyResolvers?.forEach((resolver: Function) => {
+        win.onYouTubeIframeAPIReadyResolvers?.forEach((resolver: Function) => {
           resolver()
         })
       }
     }
+
+    // Only attempt to initialize player after API is ready
     this.promise.then(() => this.initPlayer())
+
     const id = 'youtube-iframe-js-api-script'
     let tag = document.getElementById(id) as HTMLScriptElement
     if (!tag) {
-      // eslint-disable-next-line no-unused-expressions
-      (window as Window).onYouTubeIframeAPIReadyResolvers?.push(this.resolver)
       tag = document.createElement('script')
       tag.id = id
       tag.src = 'https://www.youtube.com/iframe_api'
@@ -113,13 +121,22 @@ const YouTube = defineComponent({
       if (firstScriptTag && firstScriptTag.parentNode) {
         firstScriptTag.parentNode.insertBefore(tag, firstScriptTag)
       }
-    } else {
+    } else if (window.YT && window.YT.Player) {
+      // Only resolve immediately if YT is actually fully loaded
       this.resolver()
     }
   },
   methods: {
     initPlayer(): void {
       this.initiated = true
+
+      // Safety check to ensure YouTube API is available
+      if (typeof window.YT === 'undefined' || !window.YT.Player) {
+        console.warn('YouTube API not available. Retrying in 100ms...')
+        setTimeout(() => this.initPlayer(), 100)
+        return
+      }
+
       // eslint-disable-next-line no-undef
       this.player = new YT.Player(this.$refs.youtube as HTMLElement, {
         height: this.height,
@@ -448,7 +465,7 @@ const YouTube = defineComponent({
   },
 })
 
-export type Methods = (typeof YouTube)['methods']
+export type Methods = typeof YouTube['methods']
 
 export default YouTube
 </script>
